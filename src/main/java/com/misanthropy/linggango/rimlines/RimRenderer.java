@@ -38,13 +38,9 @@ public final class RimRenderer {
 
     private static EffectInstance effect;
     private static RenderTarget work;
-    private static RenderTarget terrainDepth;
-    private static RenderTarget entityDepth;
     private static VertexBuffer quad;
     private static int width = -1;
     private static int height = -1;
-    private static boolean terrainDepthReady;
-    private static boolean entityDepthReady;
 
     private static int inPlaceFbo = -1;
     private static int inPlaceColor = -1;
@@ -60,42 +56,14 @@ public final class RimRenderer {
 
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
-        RenderLevelStageEvent.Stage stage = event.getStage();
-        if (stage == RenderLevelStageEvent.Stage.AFTER_TRIPWIRE_BLOCKS) {
-            captureTerrainDepth();
-        } else if (stage == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
-            captureEntityDepth();
-        } else if (stage == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
-            if (entityDepthReady) {
-                draw(Minecraft.getInstance().getMainRenderTarget(), false);
-            }
-            terrainDepthReady = false;
-            entityDepthReady = false;
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRIPWIRE_BLOCKS) {
+            return;
         }
-    }
-
-    private static void captureTerrainDepth() {
-        terrainDepthReady = false;
-        entityDepthReady = false;
         Minecraft minecraft = Minecraft.getInstance();
-        if (!active(minecraft)) {
-            return;
-        }
         RenderTarget main = minecraft.getMainRenderTarget();
-        if (!ensure(main)) {
-            return;
+        if (active(minecraft) && ensure(main)) {
+            draw(main);
         }
-        copyDepth(main, terrainDepth);
-        terrainDepthReady = true;
-    }
-
-    private static void captureEntityDepth() {
-        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
-        if (!terrainDepthReady || main.width != width || main.height != height) {
-            return;
-        }
-        copyDepth(main, entityDepth);
-        entityDepthReady = true;
     }
 
     public static void renderHand() {
@@ -107,7 +75,7 @@ public final class RimRenderer {
         }
         RenderTarget main = minecraft.getMainRenderTarget();
         if (ensure(main)) {
-            draw(main, true);
+            draw(main);
         }
     }
 
@@ -120,14 +88,9 @@ public final class RimRenderer {
                 && minecraft.options.graphicsMode().get() != GraphicsStatus.FAST && !shaderPackActive();
     }
 
-    private static void copyDepth(RenderTarget from, RenderTarget to) {
-        to.copyDepthFrom(from);
-        from.bindWrite(false);
-    }
-
-    private static void draw(RenderTarget main, boolean hand) {
+    private static void draw(RenderTarget main) {
         float far = Math.max(Minecraft.getInstance().gameRenderer.getDepthFar(), 16.0F);
-        effect.safeGetUniform("RimData").set(hand ? 1.0F : 0.0F, RimLinesConfig.THICKNESS.get().floatValue(),
+        effect.safeGetUniform("RimData").set(RimLinesConfig.THICKNESS.get().floatValue(),
                 RimLinesConfig.STRENGTH.get().floatValue(), RimLinesConfig.DARKNESS_CUTOFF.get().floatValue());
         effect.safeGetUniform("RimColor").set(RimLinesConfig.COLOR_RED.get().floatValue(),
                 RimLinesConfig.COLOR_GREEN.get().floatValue(), RimLinesConfig.COLOR_BLUE.get().floatValue(),
@@ -234,47 +197,27 @@ public final class RimRenderer {
         quad.upload(builder.end());
         VertexBuffer.unbind();
 
-        RenderTarget terrain = target(main, true);
-        RenderTarget entity = target(main, true);
-        terrainDepth = terrain;
-        entityDepth = entity;
-        work = target(main, false);
+        work = new TextureTarget(main.width, main.height, false, Minecraft.ON_OSX);
         effect = new EffectInstance(Minecraft.getInstance().getResourceManager(), RimLines.MOD_ID + ":rim");
         effect.setSampler("DiffuseSampler", main::getColorTextureId);
         effect.setSampler("DepthSampler", main::getDepthTextureId);
-        effect.setSampler("TerrainDepthSampler", terrain::getDepthTextureId);
-        effect.setSampler("EntityDepthSampler", entity::getDepthTextureId);
         effect.safeGetUniform("ProjMat").set(new Matrix4f().setOrtho(0.0F, main.width, 0.0F, main.height, 0.1F, 1000.0F));
         effect.safeGetUniform("OutSize").set((float) main.width, (float) main.height);
-    }
-
-    private static RenderTarget target(RenderTarget main, boolean depth) {
-        TextureTarget target = new TextureTarget(main.width, main.height, depth, Minecraft.ON_OSX);
-        if (depth && main.isStencilEnabled()) {
-            target.enableStencil();
-        }
-        return target;
     }
 
     private static void close() {
         if (effect != null) {
             effect.close();
         }
-        for (RenderTarget target : new RenderTarget[]{work, terrainDepth, entityDepth}) {
-            if (target != null) {
-                target.destroyBuffers();
-            }
+        if (work != null) {
+            work.destroyBuffers();
         }
         if (quad != null) {
             quad.close();
         }
         effect = null;
         work = null;
-        terrainDepth = null;
-        entityDepth = null;
         quad = null;
-        terrainDepthReady = false;
-        entityDepthReady = false;
     }
 
     private static boolean shaderPackActive() {
