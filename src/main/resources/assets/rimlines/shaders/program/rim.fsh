@@ -6,6 +6,7 @@ uniform vec2 OutSize;
 uniform vec3 RimData;
 uniform vec4 RimColor;
 uniform vec4 DepthData;
+uniform vec2 FogData;
 uniform float InPlace;
 
 in vec2 texCoord;
@@ -44,6 +45,7 @@ void main() {
     float depth = textureLod(DepthSampler, texCoord, 0.0).r;
     float zCenter = linearizeDepth(depth);
     float fade = depth < 0.999999 ? saturate(1.0 - zCenter / max(DepthData.y, 1.0)) : 0.0;
+    if (FogData.y > FogData.x) fade *= 1.0 - smoothstep(FogData.x, FogData.y, zCenter);
     vec3 color = vec3(0.0);
     float mask = 0.0;
     if (fade > 0.0 || InPlace < 0.5) {

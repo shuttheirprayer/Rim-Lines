@@ -97,6 +97,8 @@ public final class RimRenderer {
                 RimLinesConfig.SCENE_INFLUENCE.get().floatValue());
         effect.safeGetUniform("DepthData").set(RimLinesConfig.DEPTH_THRESHOLD.get().floatValue(),
                 RimLinesConfig.MAX_DISTANCE.get().floatValue(), 0.05F, far);
+        effect.safeGetUniform("FogData").set(Math.min(RenderSystem.getShaderFogStart(), 1.0E6F),
+                Math.min(RenderSystem.getShaderFogEnd(), 1.0E6F));
         if (!drawInPlace(main)) {
             drawViaWork(main);
         }
